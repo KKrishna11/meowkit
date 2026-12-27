@@ -12,7 +12,7 @@ const MK = (() => {
   };
 
   async function meta() {
-    if (!state.meta) state.meta = await fetch('index.json', { cache: 'force-cache' }).then((r) => r.json());
+    if (!state.meta) state.meta = await fetch('meta.json', { cache: 'force-cache' }).then((r) => r.json());
     return state.meta;
   }
 
