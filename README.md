@@ -1,77 +1,78 @@
 # Meowkit
 
-Cat stickers and memes, collected by mood. Search it, copy it, send it, or take a whole mood as a WhatsApp sticker pack.
+Cat stickers and memes, collected by mood. Search 9,500+ of them, copy one, send it, or take a whole mood as a WhatsApp sticker pack.
 
 Live: **https://kkrishna11.github.io/meowkit/**
 
-## What is in here
+## How it works
+
+The site is a static index, not a media library.
+
+- `scripts/index.mjs` walks a few thousand generated cat queries against GIPHY's public search pages, collects ids, and writes a paged index: `data/meta.json` plus `data/items-N.json` (1,000 per shard). Each entry is id, title, mood, tags, source page, thumbnail URL, full URL and credit. No images are stored.
+- The app loads `meta.json` and the first shard, renders instantly, and loads the next shard when you scroll near the bottom. A search pulls the remaining shards in the background and searches everything.
+- Images come straight from GIPHY's CDN. It sends `access-control-allow-origin: *`, so copy-to-clipboard, canvas resize, the share sheet and pack building all work without us hosting a byte.
+- Sticker packs are built in the browser: fetch the CDN webp for the first 40 items of a mood, skip anything over 480 KB (WhatsApp's per-sticker budget), zip them with a store-only writer, hand over a `.wastickers` file.
+
+## Files
 
 ```
 index.html            landing page
-app.html              the collection app (search, copy, download, share, packs)
+app.html              the collection app
 support.html          tip jar page
 config.js             the only file you edit: tip link + counts backend
-data.json             the generated catalogue (id, title, mood, kind, tags, credit)
-media/s/*.webp        512x512 stickers, the file that gets copied/downloaded/packed
-media/t/*.webp        240px thumbnails for the grid
+data/meta.json        totals, moods, shard list
+data/items-N.json     the index shards
 assets/               css, js, fonts, logo
-scripts/ingest.mjs    the content pipeline (rerun this for fresh cats)
+scripts/index.mjs     build or refresh the index
+scripts/ingest.mjs    older pipeline that also downloaded media (kept for reference)
+scripts/reclassify.mjs  sticker vs meme pass for downloaded media
 ```
 
-## Run it locally
-
-Any static server works; `fetch` needs http, not file://.
+## Refresh the index
 
 ```bash
-python3 -m http.server 8080
-# open http://localhost:8080
+node scripts/index.mjs --target 10000 --queries 1500 --titles 300
 ```
 
-## Refresh the content
+Resumable: it keeps `data/queries.json` so a stopped run continues where it left off, and it writes shards as it goes. Node 18+, no dependencies.
 
-```bash
-node scripts/ingest.mjs --target 260 --per-query 26
-```
-
-It pulls cat stickers and memes from GIPHY's public search pages, converts them to 512px webp (animated stays animated), dedupes by perceptual hash, tags them by mood, and rewrites `data.json`. It is resumable: stop it any time, run it again and it carries on from what is already in `data.json` and `/tmp/meowkit-raw`.
-
-Needs Node 18+ and ImageMagick 7 (`magick`) on PATH.
-
-Add your own sources by adding rows to `QUERIES` at the top of the script, or drop your own images into `media/` and add rows to `data.json`.
+Titles come from GIPHY's oEmbed for the first `--titles` entries (slower, real names); the rest get a mood-based title and are found through their tags. Raise `--titles` when you have time to spend.
 
 ## Live counts
 
-`assets/js/counts.js` is the only file that knows where counts live. Right now it uses a free hosted key-value store (kvdb.io, no account, open CORS). To move to your own API, set this in `config.js`:
+`assets/js/counts.js` is the only file that knows where counts live. Right now: a free hosted key-value store (kvdb.io, no account, open CORS). To move to your own API, set in `config.js`:
 
 ```js
 counts: { mode: 'rest', base: 'https://your-api.example.com', pollSeconds: 12 }
 ```
 
-and implement two endpoints:
+and implement:
 
 ```
-GET  /counts                  -> { "<sticker id>": { "l": 12, "d": 40 }, ... }
+GET  /counts                 -> { "<sticker id>": { "l": 12, "d": 40 }, ... }
 POST /counts/<id>/like
 POST /counts/<id>/download
 POST /counts/<id>/pack
 ```
 
-Nothing else in the front end changes. A Cloudflare Worker with KV, a Supabase edge function or a tiny Node service all fit behind that shape.
+Nothing else in the front end changes.
 
 ## Tip jar
-
-Set the link in `config.js`:
 
 ```js
 support: { url: 'https://razorpay.me/@you', label: 'Buy me a coffee' }
 ```
 
-For India a Razorpay payment page or a UPI link is the practical route; for international tips, Buy Me a Coffee or Ko-fi. Leave `url` empty and the buttons still work: they point at `support.html`, which explains the options and stays usable.
+India: a Razorpay payment page or a UPI link. International: Buy Me a Coffee or Ko-fi. Leave `url` empty and the buttons still work — they point at `support.html`, which explains the options and stays usable.
 
-## Sticker packs
+## Deploy
 
-Each mood downloads as a `.wastickers` file, built in the browser from the same webp files. It is a plain zip with the stickers, `title.txt`, `author.txt` and a `tray.webp`. On Android a sticker app imports it into WhatsApp in one tap. iOS has no browser-to-WhatsApp pack import; the app says so and offers save-and-send instead.
+The repo has a small Action that unpacks an uploaded `*.zip` at the root and commits it. So a refresh is: rebuild the index, zip, upload, done. GitHub Pages serves `main` / root.
 
-## Credit
+## Credit and terms
 
-Sticker images come from GIPHY's public library. Every item keeps its creator credit and a link back to the original. If you are a creator and want something removed, open an issue and it goes.
+Images stay on GIPHY's CDN, each card links back to the original and names the creator where GIPHY gives one. Anything that does not allow hotlinking is not indexed. If a creator wants something removed, open an issue.
+
+## Desi cats
+
+Not shipped yet. GIPHY has no real Indian cat meme collection — the queries return Bollywood clips, not cats — and Reddit blocks this build environment, so there was no honest free-to-share source. Rather than pad the mood with unrelated cats, it is left out until a real source is found.
