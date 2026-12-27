@@ -1,0 +1,24 @@
+name: publish site
+on:
+  push:
+    paths:
+      - '*.zip'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack the site
+        run: |
+          rm -rf media data.json publish.yml
+          for z in *.zip; do if [ -e "$z" ]; then unzip -o "$z" -d .; fi; done
+          rm -f *.zip
+          git config user.name "meowkit"
+          git config user.email "meowkit@users.noreply.github.com"
+          git add -A
+          git commit -m "Publish site [skip ci]" || echo "no changes"
+          git push# deploy
+          
