@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://media.giphy.com https://*.giphy.com data: blob:; connect-src 'self' https://kvdb.io https://media.giphy.com https://*.giphy.com; font-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Terms of use — Meowkit</title>
 <meta name="description" content="The short terms for using Meowkit: free, no account, stickers belong to their creators.">
@@ -52,18 +53,6 @@
 </div></footer>
 
 <script src="config.js"></script>
-<script>
-(() => {
-  const c = (window.MEOWKIT && window.MEOWKIT.legal && window.MEOWKIT.legal.contact) || '';
-  document.querySelectorAll('[data-contact]').forEach((el) => {
-    if (c) {
-      el.innerHTML = '<a href="mailto:' + c + '">' + c + '</a>';
-    } else {
-      el.textContent = 'the contact address, which is being set up';
-      el.classList.add('pending');
-    }
-  });
-})();
-</script>
+<script src="legal.js"></script>
 </body>
 </html>
