@@ -36,6 +36,8 @@ export const COLLECTIONS = [
   { id: 'hype',     name: 'Hype',     blurb: 'Dancing, zoomies, let us go.' },
   { id: 'reaction', name: 'Reactions',blurb: 'Yes, no, ok and everything else.' },
   { id: 'cute',     name: 'Cute',     blurb: 'Kittens, bleps and little paws.' },
+  { id: 'memes',    name: 'Meme cats', blurb: 'The ones with text on them.' },
+  { id: 'desi',     name: 'Desi cats', blurb: 'Indian cat memes, in our language.' },
 ];
 
 const QUERIES = [
@@ -50,7 +52,10 @@ const QUERIES = [
   ['cat reaction', 'reaction'], ['cat thumbs up', 'reaction'], ['cat no', 'reaction'], ['cat yes', 'reaction'],
   ['cat please', 'reaction'], ['cat ok', 'reaction'],
   ['cute cat', 'cute'], ['kitten', 'cute'], ['cat blep', 'cute'], ['cat paws', 'cute'],
-  ['cat meme', 'funny'], ['cat memes funny', 'funny'], ['cat text meme', 'funny'],
+  ['cat sticker', 'cute'], ['cat stickers', 'happy'], ['kawaii cat', 'cute'], ['cat emoji', 'reaction'],
+  ['cat meme', 'memes'], ['funny cat meme', 'memes'], ['cat text meme', 'memes'], ['cat memes funny', 'memes'],
+  ['cat reaction meme', 'reaction'], ['funny cat reaction', 'reaction'], ['cat omg', 'reaction'], ['cat wait what', 'reaction'],
+  ['desi cat meme', 'desi'], ['indian cat meme', 'desi'], ['cat meme india', 'desi'], ['desi cat', 'desi'],
 ].filter(([, c]) => !ONLY || ONLY.split(',').includes(c));
 
 // interleave by collection so a partial run still fills every mood
@@ -81,6 +86,7 @@ const SYN = {
   hype: ['dance', 'dancing', 'excited', 'party', 'vibing', 'vibe', 'zoomies', 'lets', 'go', 'hype', 'energy'],
   reaction: ['reaction', 'yes', 'no', 'ok', 'okay', 'thumbs', 'please', 'thanks', 'thank', 'nod', 'shrug', 'hey', 'hi'],
   cute: ['cute', 'kitten', 'kitty', 'blep', 'paw', 'paws', 'baby', 'tiny', 'small', 'fluffy', 'purr'],
+  desi: ['desi', 'india', 'indian', 'bhai', 'arrey', 'arre', 'yaar', 'mummy', 'papa', 'exam', 'office', 'chai', 'bollywood', 'shaadi', 'jugaad'],
 };
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36';
@@ -129,7 +135,7 @@ async function download(id) {
 }
 
 async function probe(file) {
-  const { stdout } = await run('magick', ['identify', '-format', '%n %w %h\n', file]);
+  const { stdout } = await run('magick', ['identify', '-ping', '-format', '%n %w %h\n', file]);
   const [frames, w, h] = stdout.trim().split('\n')[0].split(' ').map(Number);
   const alpha = await run('magick', [file + '[0]', '-alpha', 'extract', '-format', '%[fx:mean]', 'info:']);
   return { frames, w, h, alpha: parseFloat(alpha.stdout) };
@@ -199,7 +205,7 @@ async function one(id, q, col, taken, seen) {
   if (!info.w || info.w < 140 || info.h < 140) return null;
   const ar = info.w / info.h;
   if (ar > 2.2 || ar < 0.45) return null;
-  const kind = info.alpha < 0.97 ? 's' : 'm';
+  const kind = info.alpha < 0.995 ? 's' : 'm';
   let conv;
   try { conv = await convert(file, id, kind); } catch { return null; }
   const bits = await ahash(path.join(ROOT, 'media/t', id + '.webp'));
@@ -253,9 +259,9 @@ async function main() {
     console.log(`query "${q}" (${col}): ${ids.length} ids`);
     let added = 0;
     const queue = ids.filter((id) => !taken.has(id)).slice(0, PER_QUERY * 2);
-    for (let i = 0; i < queue.length; i += 6) {
+    for (let i = 0; i < queue.length; i += 3) {
       if (added >= PER_QUERY || items.length >= TARGET) break;
-      const batch = queue.slice(i, i + 6).filter((id) => !taken.has(id));
+      const batch = queue.slice(i, i + 3).filter((id) => !taken.has(id));
       const results = await Promise.all(batch.map((id) => one(id, q, col, taken, seen)));
       for (const r of results) {
         if (!r) continue;
@@ -275,7 +281,7 @@ async function main() {
       if (!info.w || info.w < 140 || info.h < 140) continue;
       const ar = info.w / info.h;
       if (ar > 2.2 || ar < 0.45) continue;
-      const kind = info.alpha < 0.97 ? 's' : 'm';
+      const kind = info.alpha < 0.995 ? 's' : 'm';
       let conv;
       try { conv = await convert(file, id, kind); } catch (e) { continue; }
       const bits = await ahash(path.join(ROOT, 'media/t', id + '.webp'));
