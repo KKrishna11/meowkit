@@ -2,7 +2,7 @@ name: publish site
 on:
   push:
     paths:
-      - meowkit.zip
+      - '*.zip'
   workflow_dispatch:
 permissions:
   contents: write
@@ -13,8 +13,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Unpack the site
         run: |
-          unzip -o meowkit.zip -d .
-          rm -f meowkit.zip publish.yml
+          for z in *.zip; do [ -e "$z" ] && unzip -o "$z" -d .; done
+          rm -f *.zip publish.yml
           git config user.name "meowkit"
           git config user.email "meowkit@users.noreply.github.com"
           git add -A
