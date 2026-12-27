@@ -1,10 +1,13 @@
 name: Deploy Meowkit
 
 # Publishes the repo as a Pages artifact, so a deploy is atomic: the live site
-# only changes once the whole bundle is uploaded. The one build step injects the
-# counts host from config.js into every page's content security policy, so that
-# host lives in exactly one place.
+# only changes once the whole bundle is uploaded. Every push to main publishes,
+# and the run can also be started by hand. The one build step injects the counts
+# host from config.js into every page's content security policy, so that host
+# lives in exactly one place.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,9 +15,12 @@ permissions:
   pages: write
   id-token: write
 
+# One deploy at a time. A second commit waits for the run in flight instead of
+# cancelling it, so two commits in a row cannot race and the newest one still
+# ends up live.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
