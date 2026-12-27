@@ -11,7 +11,7 @@ The site is a static index, not a media library.
 - `scripts/index.mjs` walks a few thousand generated cat queries against GIPHY's public search pages, collects ids, and writes a paged index: `data/meta.json` plus `data/items-N.json` (1,000 per shard). Each entry is id, title, mood, tags, source page, thumbnail URL, full URL and credit. No images are stored.
 - The app loads `meta.json` and the first shard, renders instantly, and loads the next shard when you scroll near the bottom. A search pulls the remaining shards in the background and searches everything.
 - Images come straight from GIPHY's CDN. It sends `access-control-allow-origin: *`, so copy-to-clipboard, canvas resize, the share sheet and pack building all work without us hosting a byte.
-- Sticker packs are built in the browser: fetch the CDN webp for the first 40 items of a mood, skip anything over 480 KB (WhatsApp's per-sticker budget), zip them with a store-only writer, hand over a `.wastickers` file.
+- Sticker packs are built in the browser and follow WhatsApp's published limits: 3 to 30 stickers per pack, every sticker exactly 512x512 WebP under 100 KB (static) and a 96x96 tray icon under 50 KB. Each item is drawn to a 512x512 canvas and re-encoded down a quality ladder until it fits, so nothing is dropped for size. Big moods split into numbered packs of 30. A browser cannot re-encode an animation, so pack stickers ship as stills; the animated originals stay animated on the site. Source: WhatsApp's sticker FAQ and their open-source sticker app (`Limits.swift`).
 
 ## Files
 
