@@ -96,12 +96,20 @@
   const show = (sel) => { $(sel).classList.add('on'); $('#scrim').classList.add('on'); document.body.style.overflow = 'hidden'; };
   const hideAll = () => { $$('.sheet').forEach((s) => s.classList.remove('on')); $('#scrim').classList.remove('on'); document.body.style.overflow = ''; };
 
+  function packPages(c) { return Math.max(1, Math.ceil(c.count / 30)); }
+
   function renderPacks() {
-    $('#packList').innerHTML = S.collections.map((c) => `
-      <button class="packrow" data-pack="${c.id}">
-        <span class="nm">${esc(c.name)}<br><span class="ct">${c.count.toLocaleString('en-IN')} cats · .wastickers</span></span>
-        <span class="go">Download</span>
-      </button>`).join('');
+    S.packPage = S.packPage || {};
+    $('#packList').innerHTML = S.collections.map((c) => {
+      const pages = packPages(c);
+      const page = Math.min(S.packPage[c.id] || 0, pages - 1);
+      S.packPage[c.id] = page;
+      return `<div class="packrow">
+        <span class="nm">${esc(c.name)}<br><span class="ct">${c.count.toLocaleString('en-IN')} cats · 30 per pack</span></span>
+        ${pages > 1 ? `<span class="pager"><button data-page="-1" data-for="${c.id}" aria-label="Previous pack">‹</button><b>${page + 1}/${pages}</b><button data-page="1" data-for="${c.id}" aria-label="Next pack">›</button></span>` : ''}
+        <button class="go" data-pack="${c.id}">Download</button>
+      </div>`;
+    }).join('');
     const sup = (window.MEOWKIT && window.MEOWKIT.support) || {};
     const href = sup.url || 'support.html';
     $('#supportStrip').innerHTML = `<a class="sup-link" href="${href}" ${sup.url ? 'target="_blank" rel="noopener"' : ''}>♡ ${esc(sup.label || 'Buy me a coffee')}${sup.url ? '' : ' (link coming soon)'}</a>
@@ -110,18 +118,25 @@
 
   async function downloadPack(id) {
     const col = S.collections.find((c) => c.id === id);
-    const row = $(`[data-pack="${id}"]`);
-    if (!col || !row) return;
-    const go = row.querySelector('.go');
-    const items = state.items.filter((i) => i.c === id);
-    if (!items.length) { toast('That mood is still loading. Scroll the grid a little first.'); return; }
-    go.textContent = 'Packing 0/40…';
-    const blob = await buildPack(id, items, col.name + ' · Meowkit', (n, t) => { go.textContent = `Packing ${n}/${t}…`; });
-    if (!blob) { go.textContent = 'Try another'; toast('Nothing in that mood was small enough to pack. Try another mood.'); return; }
-    MK.saveBlob(blob, `meowkit-${id}.wastickers`);
+    const go = $(`[data-pack="${id}"]`);
+    if (!col || !go) return;
+    const page = (S.packPage && S.packPage[id]) || 0;
+    const label = go.textContent;
+    const m = await meta();
+    if (state.pages.filter(Boolean).length < m.pages.length) {
+      go.textContent = 'Loading…';
+      await loadAll();
+    }
+    const mine = state.items.filter((i) => i.c === id);
+    const slice = mine.slice(page * 30, page * 30 + 30);
+    if (slice.length < 3) { go.textContent = label; toast('That pack page has too few cats. Try an earlier page.'); return; }
+    go.textContent = 'Packing 0/30…';
+    const out = await buildPack(id, slice, `${col.name} ${page + 1} · Meowkit`, (n, t) => { go.textContent = `Packing ${n}/${t}…`; });
+    go.textContent = label;
+    if (!out || !out.blob) { toast('Could not build that pack. Try another mood.'); return; }
+    MK.saveBlob(out.blob, `meowkit-${id}-${page + 1}.wastickers`);
     Counts.pack(id);
-    go.textContent = 'Download';
-    toast(`${col.name} pack saved — open it with a sticker app.`, 3400);
+    toast(`${col.name} pack ${page + 1} saved: ${out.count} stickers${out.skipped ? `, ${out.skipped} skipped` : ''}. Open it with a sticker app.`, 4200);
   }
 
   document.addEventListener('click', (e) => {
@@ -135,6 +150,16 @@
     }
     const packRow = e.target.closest('[data-pack]');
     if (packRow) { downloadPack(packRow.dataset.pack); return; }
+    const pageBtn = e.target.closest('[data-page]');
+    if (pageBtn) {
+      const id = pageBtn.dataset.for;
+      const col = S.collections.find((c) => c.id === id);
+      S.packPage = S.packPage || {};
+      const max = Math.max(0, packPages(col) - 1);
+      S.packPage[id] = Math.min(max, Math.max(0, (S.packPage[id] || 0) + Number(pageBtn.dataset.page)));
+      renderPacks();
+      return;
+    }
     if (e.target.id === 'scrim') hideAll();
   });
 

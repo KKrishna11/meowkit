@@ -161,31 +161,67 @@ const MK = (() => {
     return new Blob([...chunks, ...central, new Uint8Array(eocd.buffer)], { type: 'application/octet-stream' });
   }
 
-  /* Packs are built from the source CDN on demand: fetch the webp, keep it if it
-     fits WhatsApp's per-sticker budget, skip it if it does not. */
+  /* ---------- WhatsApp-compliant sticker encoding ----------
+     Rules (WhatsApp sticker docs + their open-source Limits.swift):
+       sticker 512x512 webp, static <= 100 KB, animated <= 500 KB
+       tray 96x96, <= 50 KB
+       pack holds 3 to 30 stickers
+     A browser cannot re-encode an animation, so every sticker is drawn to a
+     512x512 canvas and encoded as a still webp under the static limit. That is
+     the one way to guarantee the importer accepts the file. */
+  const MAX_STATIC = 100 * 1024;
+  const MAX_TRAY = 50 * 1024;
+  const PER_PACK = 30;
+
+  async function encodeSticker(url) {
+    const res = await fetch(url, { mode: 'cors' });
+    if (!res.ok) throw new Error('fetch ' + res.status);
+    const blob = await res.blob();
+    const bmp = await createImageBitmap(blob);
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 512, 512);
+    const scale = Math.min(512 / bmp.width, 512 / bmp.height);
+    const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+    ctx.drawImage(bmp, (512 - w) / 2, (512 - h) / 2, w, h);
+    for (const q of [0.92, 0.85, 0.75, 0.65, 0.55, 0.45, 0.35]) {
+      const b = await new Promise((r) => c.toBlob(r, 'image/webp', q));
+      if (!b) break;
+      if (b.type !== 'image/webp') throw new Error('webp-unsupported');
+      if (b.size <= MAX_STATIC) return { bytes: new Uint8Array(await b.arrayBuffer()), canvas: c };
+    }
+    throw new Error('too-big');
+  }
+
+  async function encodeTray(canvas) {
+    const t = document.createElement('canvas');
+    t.width = t.height = 96;
+    t.getContext('2d').drawImage(canvas, 0, 0, 96, 96);
+    const b = await new Promise((r) => t.toBlob(r, 'image/png'));
+    if (!b) throw new Error('tray');
+    return new Uint8Array(await b.arrayBuffer());
+  }
+
   async function buildPack(collectionId, items, collectionName, onProgress) {
     const files = [];
     const enc = new TextEncoder();
-    let tried = 0;
-    for (const it of items) {
-      if (files.length >= 40) break;
-      tried++;
-      if (onProgress) onProgress(files.length, Math.min(items.length, 40));
+    let skipped = 0, firstCanvas = null;
+    const slice = items.slice(0, PER_PACK);
+    for (let i = 0; i < slice.length; i++) {
+      if (onProgress) onProgress(i, slice.length);
       try {
-        const res = await fetch(it.f, { mode: 'cors' });
-        if (!res.ok) continue;
-        const buf = new Uint8Array(await res.arrayBuffer());
-        if (buf.length > 480_000) continue;             // too big for a WhatsApp sticker
-        const type = res.headers.get('content-type') || '';
-        if (!type.includes('webp')) continue;
-        files.push({ name: `${it.id}.webp`, data: buf });
-      } catch {}
+        const { bytes, canvas } = await encodeSticker(slice[i].f);
+        if (!firstCanvas) firstCanvas = canvas;
+        files.push({ name: `${files.length + 1}.webp`, data: bytes });
+      } catch { skipped++; }
     }
-    if (!files.length) return null;
-    files.push({ name: 'title.txt', data: enc.encode(collectionName) });
+    if (files.length < 3) return { blob: null, count: files.length, skipped };
+    if (firstCanvas) files.push({ name: 'tray.png', data: await encodeTray(firstCanvas) });
+    files.push({ name: 'title.txt', data: enc.encode(collectionName.slice(0, 128)) });
     files.push({ name: 'author.txt', data: enc.encode('Meowkit') });
-    return zipStore(files);
+    return { blob: zipStore(files), count: files.length - 3, skipped };
   }
 
-  return { $, $$, meta, loadPage, loadAll, src, toast, copyItem, downloadItem, shareItem, saveBlob, zipStore, buildPack, slug, toPngBlob, state };
+  return { $, $$, meta, loadPage, loadAll, src, toast, copyItem, downloadItem, shareItem, saveBlob, zipStore, buildPack, slug, toPngBlob, state, PER_PACK, MAX_STATIC };
 })();
